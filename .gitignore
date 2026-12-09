@@ -1,0 +1,7 @@
+tmp/
+/kit-cli
+*.temp
+*.db
+*.db-wal
+*.db-shm
+.env

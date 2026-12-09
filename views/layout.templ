@@ -1,0 +1,25 @@
+package views
+
+type LayoutParams struct {
+  Title string
+}
+
+templ Layout(p LayoutParams, content templ.Component) {
+  <html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
+			<title>{p.Title}</title>
+			<link rel="stylesheet" href="/static/css/output.css"/>
+			<script src="/static/js/vendor/htmx.min.js"></script>
+			<script defer src="/static/js/scripts/app.js"></script>
+			// for _, src := range p.Scripts {
+			// 	<script defer src={ src }></script>
+			// }
+			<script defer src="/static/js/vendor/alpine.min.js"></script>
+		</head>
+		<body class="font-body" hx-boost="true">
+				@content
+		</body>
+	</html>
+}

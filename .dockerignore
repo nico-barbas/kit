@@ -1,0 +1,7 @@
+.git
+tmp/
+/kit-cli
+*.db
+*.db-wal
+*.db-shm
+.env
