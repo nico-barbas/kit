@@ -1,0 +1,12 @@
+# Runs examples/starter from inside the kit repo, where the starter has no go.mod
+# of its own and builds as part of the kit module.
+#
+#   docker compose -f examples/starter/docker-compose.yml -f docker-compose.kit.yml up --build
+#
+# Relative paths resolve from the first compose file's directory (examples/starter).
+services:
+  app:
+    volumes:
+      - ../..:/app
+    working_dir: /app/examples/starter
+    command: ["sh", "dev.sh"]

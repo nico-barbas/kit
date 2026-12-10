@@ -7,3 +7,5 @@ require (
 	github.com/alexedwards/scs/v2 v2.9.0 // indirect
 	github.com/mattn/go-sqlite3 v1.14.52 // indirect
 )
+
+tool github.com/nico-barbas/kit/cmd/kit-cli

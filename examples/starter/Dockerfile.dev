@@ -3,7 +3,8 @@ FROM golang:1.26-alpine
 ARG TARGETARCH
 ARG TAILWIND_VERSION=v4.3.3
 
-RUN apk add --no-cache git
+# libstdc++ and libgcc are runtime dependencies of the musl Tailwind binary
+RUN apk add --no-cache git libstdc++ libgcc
 
 # Tailwind v4 standalone CLI (musl variant for Alpine)
 RUN case "$TARGETARCH" in \

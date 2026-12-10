@@ -8,8 +8,8 @@ import (
 
 type Handlers struct{}
 
-func (h *Handlers) HandleHomView(w http.ResponseWriter, r *http.Request) {
-	views.Layout(
+func (h *Handlers) HandleHomeView(w http.ResponseWriter, r *http.Request) error {
+	return views.Layout(
 		views.LayoutParams{Title: "home"},
 		views.HomeView(),
 	).Render(r.Context(), w)

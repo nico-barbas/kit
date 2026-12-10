@@ -1,26 +1,65 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"log"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"slices"
+	"syscall"
+	"time"
+)
+
+const (
+	appFlagHasFileServer = 1 << iota
 )
 
 type (
+	appFlags uint32
+
 	App struct {
-		port        uint16
-		logger      *log.Logger
-		mux         *http.ServeMux
-		server      *http.Server
-		middlewares []func(http.Handler) http.Handler
+		flags appFlags
+
+		port         uint16
+		logger       *slog.Logger
+		mux          *http.ServeMux
+		server       *http.Server
+		middlewares  []Middleware
+		errorHandler ErrorHandlerFunc
 	}
 
-	AppCreateInfo struct {
-		Logger *log.Logger
-		Port   uint16
+	Group struct {
+		app         *App
+		middlewares []Middleware
 	}
+
+	HandlerFunc      func(w http.ResponseWriter, r *http.Request) error
+	ErrorHandlerFunc func(w http.ResponseWriter, r *http.Request, err error)
+	Middleware       func(http.Handler) http.Handler
+
+	AppCreateInfo struct {
+		Logger *slog.Logger
+		Port   uint16
+
+		// timeouts
+		ReadHeaderTimeout time.Duration
+		ReadTimeout       time.Duration
+		WriteTimeout      time.Duration
+		IdleTimeout       time.Duration
+
+		ErrorHandler ErrorHandlerFunc
+	}
+)
+
+const (
+	defaultReadHeaderTimeout = 5 * time.Second
+	defaultReadTimeout       = 30 * time.Second
+	defaultWriteTimeout      = 45 * time.Second
+	defaultIdleTimeout       = 120 * time.Second
 )
 
 var (
@@ -35,48 +74,146 @@ func NewApp(info *AppCreateInfo) (*App, error) {
 	app := &App{
 		port:        info.Port,
 		mux:         http.NewServeMux(),
-		middlewares: []func(http.Handler) http.Handler{},
+		middlewares: []Middleware{},
 	}
 
 	l := info.Logger
 	if l == nil {
-		l = log.New(os.Stdout, "[kit]", log.LstdFlags|log.Lshortfile)
+		l = slog.Default()
 	}
 	app.logger = l
 
-	app.server = &http.Server{
-		Addr:    fmt.Sprintf(":%d", info.Port),
-		Handler: app.mux,
+	eh := info.ErrorHandler
+	if eh == nil {
+		eh = func(w http.ResponseWriter, r *http.Request, err error) {
+			app.logger.Error("internal error", "method", r.Method, "path", r.URL.Path, "err", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}
+	}
+	app.errorHandler = eh
+
+	readHeaderTimeout := info.ReadHeaderTimeout
+	if readHeaderTimeout == 0 {
+		readHeaderTimeout = defaultReadHeaderTimeout
 	}
 
-	app.logger.Println("Mounting static directory..")
-	// Might need more config for that
-	fs := http.FileServer(http.Dir("static"))
+	readTimeout := info.ReadTimeout
+	if readTimeout == 0 {
+		readTimeout = defaultReadTimeout
+	}
 
-	app.mux.HandleFunc("GET /static/", http.StripPrefix("/static/", fs).ServeHTTP)
-	app.mux.HandleFunc("HEAD /static/", http.StripPrefix("/static/", fs).ServeHTTP)
-	//
+	writeTimeout := info.WriteTimeout
+	if writeTimeout == 0 {
+		writeTimeout = defaultWriteTimeout
+	}
+
+	idleTimeout := info.IdleTimeout
+	if idleTimeout == 0 {
+		idleTimeout = defaultIdleTimeout
+	}
+
+	app.server = &http.Server{
+		Addr:              fmt.Sprintf(":%d", info.Port),
+		Handler:           app.mux,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
+	}
 
 	return app, nil
 }
 
-func (app *App) Run() error {
-	app.logger.Printf("Starting server.. http://localhost:%d\n", app.port)
-	return app.server.ListenAndServe()
+func (app *App) Static(path string, dirFS fs.FS) error {
+	if app.flags&appFlagHasFileServer != 0 {
+		return fmt.Errorf("app already has static file server")
+	}
+
+	staticFS := http.FileServer(http.FS(dirFS))
+
+	app.mux.HandleFunc("GET "+path, http.StripPrefix(path, staticFS).ServeHTTP)
+
+	app.flags |= appFlagHasFileServer
+	app.logger.Debug("Mounting static directory..")
+
+	return nil
 }
 
-func (app *App) Use(mw func(http.Handler) http.Handler) {
+func (app *App) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	app.server.Handler = chain(app.mux, app.middlewares)
+
+	errCh := make(chan error, 1)
+	go func() {
+		app.logger.Info("Starting server..", "addr", fmt.Sprintf("http://localhost:%d ", app.port))
+		errCh <- app.server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	stop()
+
+	app.logger.Info("Shutting down server.. waiting for inflight requests")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := app.server.Shutdown(shutdownCtx); err != nil {
+		app.server.Close()
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+
+	app.logger.Info("Server stopped")
+	return nil
+}
+
+func (app *App) Group(mws ...Middleware) *Group {
+	return &Group{app: app, middlewares: slices.Clone(mws)}
+}
+
+func (app *App) Use(mw Middleware) {
 	app.middlewares = append(app.middlewares, mw)
 }
 
-func (app *App) Handle(pattern string, handler func(w http.ResponseWriter, r *http.Request)) {
-	app.internalHandle(pattern, http.HandlerFunc(handler))
+func (app *App) Handle(pattern string, handler HandlerFunc) {
+	app.internalHandle(pattern, app.handleWithError(handler))
+}
+
+func (app *App) handleWithError(handler HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := handler(w, r)
+		if err != nil {
+			app.errorHandler(w, r, err)
+		}
+	}
 }
 
 func (app *App) internalHandle(pattern string, handler http.Handler) {
-	for i := len(app.middlewares) - 1; i >= 0; i -= 1 {
-		handler = app.middlewares[i](handler)
+	app.mux.Handle(pattern, handler)
+}
+
+func (g *Group) Group(mws ...Middleware) *Group {
+	return &Group{app: g.app, middlewares: slices.Concat(g.middlewares, mws)}
+}
+
+func (g *Group) Use(mw Middleware) {
+	g.middlewares = append(g.middlewares, mw)
+}
+
+func (g *Group) Handle(pattern string, handler HandlerFunc) {
+	g.app.internalHandle(pattern, chain(g.app.handleWithError(handler), g.middlewares))
+}
+
+//----------------------------Other crap----------------------------//
+
+func chain(h http.Handler, mws []Middleware) http.Handler {
+	for i := len(mws) - 1; i >= 0; i -= 1 {
+		h = mws[i](h)
 	}
 
-	app.mux.Handle(pattern, handler)
+	return h
 }
