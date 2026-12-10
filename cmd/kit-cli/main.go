@@ -44,7 +44,7 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		toolsDesc := []string{
-			"* init: Project setup using the functionalities from kit",
+			"* new: Project setup using the functionalities from kit",
 			"* schema: Schema migration tool from go files",
 			"* fetchjs: Node free JS dependency fetching versioned tool",
 		}
@@ -56,36 +56,57 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return errUsage
 	}
 
-	confPath := defaultConfPath
-	if len(args) == 2 {
-		confPath = args[1]
-	}
-
-	data, err := os.ReadFile(confPath)
-	if err != nil {
-		return fmt.Errorf("read config file %s: %w", confPath, err)
-	}
-
-	var cfg config
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return fmt.Errorf("parse config file %s: %w", confPath, err)
-	}
-
-	if len(cfg.SchemaDir) == 0 {
-		return fmt.Errorf("schemaDir must be set")
-	}
-
-	if len(cfg.FetchJSLockfile) == 0 {
-		return fmt.Errorf("fetchJSLockfile must be set")
-	}
-
 	cmd := args[0]
 	switch cmd {
+	case "new":
+		return runKitNew(ctx, args[1:], stdout, stderr)
 	case "schema":
+		confPath := defaultConfPath
+		if len(args) == 2 {
+			confPath = args[1]
+		}
+
+		cfg, err := loadConfig(confPath)
+		if err != nil {
+			return err
+		}
+
 		return runKitDB(ctx, []string{cfg.SchemaDir}, stdout, stderr)
 	case "fetchjs":
+		confPath := defaultConfPath
+		if len(args) == 2 {
+			confPath = args[1]
+		}
+
+		cfg, err := loadConfig(confPath)
+		if err != nil {
+			return err
+		}
+
 		return runFetchJS(ctx, []string{cfg.FetchJSLockfile}, stdout, stderr)
 	default:
 		return errUsage
 	}
+}
+
+func loadConfig(path string) (*config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config file %s: %w", path, err)
+	}
+
+	cfg := &config{}
+	if err := json.Unmarshal(data, cfg); err != nil {
+		return nil, fmt.Errorf("parse config file %s: %w", path, err)
+	}
+
+	if len(cfg.SchemaDir) == 0 {
+		return nil, fmt.Errorf("schemaDir must be set")
+	}
+
+	if len(cfg.FetchJSLockfile) == 0 {
+		return nil, fmt.Errorf("fetchJSLockfile must be set")
+	}
+
+	return cfg, nil
 }

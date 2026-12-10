@@ -1,9 +1,0 @@
-version: "2"
-sql:
-  - engine: "sqlite"
-    queries: "db/queries"
-    schema: "db/schema.sql"
-    gen:
-      go:
-        package: "sqlcgen"
-        out: "db/sqlcgen"

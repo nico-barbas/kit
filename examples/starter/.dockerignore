@@ -1,0 +1,6 @@
+.git
+tmp/
+/kit-cli
+.env
+**/*_templ.go
+static/css/output.css

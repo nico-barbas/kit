@@ -1,0 +1,32 @@
+FROM golang:1.26-alpine
+
+ARG TARGETARCH
+ARG TAILWIND_VERSION=v4.3.3
+
+RUN apk add --no-cache git
+
+# Tailwind v4 standalone CLI (musl variant for Alpine)
+RUN case "$TARGETARCH" in \
+      amd64) arch=x64 ;; \
+      arm64) arch=arm64 ;; \
+      *) echo "unsupported arch: $TARGETARCH" && exit 1 ;; \
+    esac \
+ && wget -qO /usr/local/bin/tailwindcss \
+      "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWIND_VERSION}/tailwindcss-linux-${arch}-musl" \
+ && chmod +x /usr/local/bin/tailwindcss
+
+WORKDIR /app
+
+ARG UID=1000
+ARG GID=1000
+RUN addgroup -g $GID app \
+  && adduser -D -u $UID -G app app
+
+USER app
+
+RUN go install github.com/air-verse/air@v1.67.4 \
+ && go install github.com/a-h/templ/cmd/templ@v0.3.1070
+
+EXPOSE 8080
+
+CMD ["sh", "/app/dev.sh"]

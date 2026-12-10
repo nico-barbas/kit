@@ -1,6 +1,8 @@
-.git
 tmp/
 /kit-cli
+*.temp
+*_templ.go
+static/css/output.css
 *.db
 *.db-wal
 *.db-shm

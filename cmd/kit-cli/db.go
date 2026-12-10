@@ -111,7 +111,7 @@ func runKitDB(_ context.Context, args []string, stdout, stderr io.Writer) error 
 			Importer: importer.ForCompiler(transpiler.fset, "gc", transpiler.lookup),
 		}
 
-		checkedPkg, err := cfg.Check(schemaPath, transpiler.fset, astFiles, nil)
+		checkedPkg, err := cfg.Check(pkg.ImportPath, transpiler.fset, astFiles, nil)
 		if err != nil {
 			return fmt.Errorf("check package %s: %w", pkg.Name, err)
 		}

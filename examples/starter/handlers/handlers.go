@@ -3,7 +3,7 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/nico-barbas/kit/views"
+	"github.com/nico-barbas/kit/examples/starter/views"
 )
 
 type Handlers struct{}
