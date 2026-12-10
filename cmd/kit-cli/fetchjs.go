@@ -40,8 +40,8 @@ var sha384Prefix = "sha384-"
 // the lockfile path yet. After I build more of the lib, I will see
 // what makes the most sense to provide sensible defaults
 func runFetchJS(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: fetchjs [path-to-lockfile]")
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, "usage: fetchjs [path-to-dir] [lockfile-name]")
 		return errUsage
 	}
 	lockPath := args[0]
@@ -104,7 +104,7 @@ func (l *fetchJSLockfile) validate() error {
 			return fmt.Errorf("lockfile entry %s has no size", name)
 		}
 
-		if len(lib.Integrity) == 0 || strings.HasPrefix(lib.Integrity, sha384Prefix) {
+		if !strings.HasPrefix(lib.Integrity, sha384Prefix) {
 			return fmt.Errorf("lockfile entry %s has no integrity string or an invalid one", name)
 		}
 

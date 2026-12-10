@@ -1,7 +1,16 @@
 package main
 
+/*
+This is a cli tool to manage projects built with kit.
+
+It currently use a JSON config file to keep everything in one place and not have to
+bother about remember what to pass to the sub tool. I will probably move to a TOML file
+or something but for now this is fine and we don't rely on third-party
+*/
+
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +19,13 @@ import (
 )
 
 var errUsage = errors.New("invalid usage")
+
+var defaultConfPath = ".kit.conf.json"
+
+type config struct {
+	SchemaDir       string `json:"schemaDir"`
+	FetchJSLockfile string `json:"fetchJSLockfile"`
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -28,21 +44,47 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		toolsDesc := []string{
-			"* init: project setup using the functionalities from kit",
+			"* init: Project setup using the functionalities from kit",
+			"* schema: Schema migration tool from go files",
 			"* fetchjs: Node free JS dependency fetching versioned tool",
 		}
 
-		fmt.Fprintln(stderr, "kit-cli usage:")
+		fmt.Fprintln(stderr, "kit-cli usage: [tool] ?[kit-conf-file]")
 		for _, d := range toolsDesc {
 			fmt.Fprintf(stderr, "\t%s\n", d)
 		}
 		return errUsage
 	}
 
-	cmd, cmdArgs := args[0], args[1:]
+	confPath := defaultConfPath
+	if len(args) == 2 {
+		confPath = args[1]
+	}
+
+	data, err := os.ReadFile(confPath)
+	if err != nil {
+		return fmt.Errorf("read config file %s: %w", confPath, err)
+	}
+
+	var cfg config
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return fmt.Errorf("parse config file %s: %w", confPath, err)
+	}
+
+	if len(cfg.SchemaDir) == 0 {
+		return fmt.Errorf("schemaDir must be set")
+	}
+
+	if len(cfg.FetchJSLockfile) == 0 {
+		return fmt.Errorf("fetchJSLockfile must be set")
+	}
+
+	cmd := args[0]
 	switch cmd {
+	case "schema":
+		return runKitDB(ctx, []string{cfg.SchemaDir}, stdout, stderr)
 	case "fetchjs":
-		return runFetchJS(ctx, cmdArgs, stdout, stderr)
+		return runFetchJS(ctx, []string{cfg.FetchJSLockfile}, stdout, stderr)
 	default:
 		return errUsage
 	}

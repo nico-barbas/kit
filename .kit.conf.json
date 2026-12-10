@@ -1,0 +1,4 @@
+{
+		"schemaDir": "./db",
+		"fetchJSLockfile": "static/js/vendor/versions.json"
+}
