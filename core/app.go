@@ -15,7 +15,9 @@ import (
 )
 
 const (
-	appFlagHasFileServer = 1 << iota
+	appFlagDebug = 1 << iota
+	appFlagHasFileServer
+	appFlagHasLoggerMiddleware
 )
 
 type (
@@ -44,6 +46,9 @@ type (
 	AppCreateInfo struct {
 		Logger *slog.Logger
 		Port   uint16
+
+		// flags
+		Debug bool
 
 		// timeouts
 		ReadHeaderTimeout time.Duration
@@ -82,6 +87,10 @@ func NewApp(info *AppCreateInfo) (*App, error) {
 		l = slog.Default()
 	}
 	app.logger = l
+
+	if info.Debug {
+		app.flags |= appFlagDebug
+	}
 
 	eh := info.ErrorHandler
 	if eh == nil {
@@ -129,9 +138,17 @@ func (app *App) Static(path string, dirFS fs.FS) error {
 		return fmt.Errorf("app already has static file server")
 	}
 
-	staticFS := http.FileServer(http.FS(dirFS))
+	staticFS := http.StripPrefix(path, http.FileServer(http.FS(dirFS)))
 
-	app.mux.HandleFunc("GET "+path, http.StripPrefix(path, staticFS).ServeHTTP)
+	handler := staticFS
+	if app.flags&appFlagDebug != 0 {
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-cache")
+			staticFS.ServeHTTP(w, r)
+		})
+	}
+
+	app.mux.HandleFunc("GET "+path, handler.ServeHTTP)
 
 	app.flags |= appFlagHasFileServer
 	app.logger.Debug("Mounting static directory..")
@@ -217,3 +234,7 @@ func chain(h http.Handler, mws []Middleware) http.Handler {
 
 	return h
 }
+
+//------------------------Logger middleware-------------------------//
+// NOTE(nico): here and not as a separate module because it is easier
+// and not something that needs to modular

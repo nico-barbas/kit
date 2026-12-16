@@ -45,6 +45,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		toolsDesc := []string{
 			"* new: Project setup using the functionalities from kit",
+			"* add: Add plugins into a project",
 			"* schema: Schema migration tool from go files",
 			"* fetchjs: Node free JS dependency fetching versioned tool",
 		}
@@ -72,6 +73,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 
 		return runKitDB(ctx, []string{cfg.SchemaDir}, stdout, stderr)
+	case "add":
+		return fmt.Errorf("add not implemented yet")
 	case "fetchjs":
 		confPath := defaultConfPath
 		if len(args) == 2 {

@@ -7,6 +7,8 @@ import "io/fs"
 // For later, we can easily build a dependency graph and resolve it
 type PluginManifest struct {
 	Name         string
+	Version      string // Need to think about the versioning
 	Dependencies []string
 	Schema       fs.FS
+	Queries      []string
 }
