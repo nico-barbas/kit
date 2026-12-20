@@ -1,17 +1,33 @@
 package content
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 type (
 	Source interface {
-		Get(ctx context.Context) (Entry, error)
-		List(ctx context.Context, info *ContentQueryInfo) ([]Entry, error)
+		Get(ctx context.Context, kind DocumentKind, slug string, locale string) (DocumentQueryResult, error)
+		List(ctx context.Context, info *DocumentQueryInfo) ([]DocumentQueryResult, error)
 	}
 
-	ContentQueryInfo struct {
+	// TODO
+	Store interface{}
+
+	DocumentQueryInfo struct {
 		Type   string
 		Local  string
 		Limit  int
 		Offset int
 	}
+
+	DocumentQueryResult struct {
+		Document Document
+		Version  DocumentVersion
+	}
+)
+
+var (
+	ErrInvalidSourceCreateInfo = errors.New("invalid source create info")
+	ErrInvalidDocumentKind     = errors.New("invalid document kind")
 )
