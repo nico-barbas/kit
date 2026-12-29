@@ -251,37 +251,44 @@ type (
 
 	ContentNode struct {
 		Kind     ContentNodeKind `json:"kind"`
-		Flags    ContentFlag     `json:"flags"`
+		Flags    ContentFlags    `json:"flags"`
 		Text     string          `json:"text"`
 		Level    int             `json:"level"`
 		Children []ContentNode   `json:"children"`
 	}
 
-	ContentFlag     uint32
+	ContentFlags uint32
+
 	ContentNodeKind int
 )
 
 const (
-	ContentFlagList ContentFlag = 1 << iota
+	ContentFlagList ContentFlags = 1 << iota
 	ContentFlagHeading
 	ContentFlagURL
 	ContentFlagStrong
 	ContentFlagItalic
 )
 
+const ContentFlagsNone ContentFlags = 0
+
 const (
 	ContentNodeKindInvalid ContentNodeKind = iota
-	ContentNodeKindText
-	ContentNodeKindImage
+	ContentNodeKindBlockContainer
+	ContentNodeKindBlockLeaf
+	ContentNodeKindInlineSpan
+	ContentNodeKindInlineText
 	ContentNodeKind_MAX
 )
 
 var errInvalidContentNodeKind = errors.New("invalid content node kind")
 
 var contentNodeKindStringLookup = [ContentNodeKind_MAX]string{
-	ContentNodeKindInvalid: "invalid",
-	ContentNodeKindText:    "text",
-	ContentNodeKindImage:   "image",
+	ContentNodeKindInvalid:        "invalid",
+	ContentNodeKindBlockContainer: "block_container",
+	ContentNodeKindBlockLeaf:      "block_leaf",
+	ContentNodeKindInlineSpan:     "inline_span",
+	ContentNodeKindInlineText:     "inline_text",
 }
 
 func (k ContentNodeKind) String() string {
@@ -316,6 +323,10 @@ func (k *ContentNodeKind) UnmarshalText(text []byte) error {
 
 	*k = out
 	return nil
+}
+
+func (n *ContentNode) MergeFlags(flags ContentFlags) {
+	n.Flags |= flags
 }
 
 func (b Content) Value() (driver.Value, error) {

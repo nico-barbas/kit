@@ -86,7 +86,7 @@ func parseNode(n *html.Node) (content.ContentNode, error) {
 
 		result.Children = children
 	case html.TextNode:
-		result.Kind = content.ContentNodeKindText
+		// result.Kind = content.ContentNodeKindText
 		result.Text = n.Data
 	}
 
