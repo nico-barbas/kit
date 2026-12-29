@@ -1,4 +1,4 @@
-package markdown
+package kitdown
 
 import "unicode/utf8"
 

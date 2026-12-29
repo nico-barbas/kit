@@ -1,4 +1,4 @@
-package markdown
+package kitdown
 
 import (
 	"errors"
@@ -108,29 +108,6 @@ func (p *parser) parseBlock() (result content.ContentNode, err error) {
 	}
 }
 
-/*
-Fuck non context-free languages
-
-> a
-> > b
-> c
-
-1q "a"
-2q "b"
-1q "c"
-
-Should result in
-
-[
-  {
-    QuoteBlock;
-    Children: [
-      Paragraph
-    ]
-  }
-]
-*/
-
 func (p *parser) parseContainerBlock() (result content.ContentNode, err error) {
 	marker := containerMarkerLookup[p.current.kind]
 	if marker == containerMarkerInvalid {
@@ -139,14 +116,15 @@ func (p *parser) parseContainerBlock() (result content.ContentNode, err error) {
 		)
 	}
 
+	if next := p.peekToken(); next.kind != tokenKindWhitespace {
+		return p.parseParagraph(content.ContentFlagsNone)
+	}
+	p.consumeToken()
+
 	if err := p.pushContainerMarker(containerMarkerQuote); err != nil {
 		return content.ContentNode{}, err
 	}
 	defer p.popContainerMarker()
-
-	if next := p.consumeToken(); next.kind != tokenKindWhitespace {
-		return p.parseParagraph(content.ContentFlagsNone)
-	}
 
 	encoding := p.packContainerMarkerEncoding()
 
@@ -257,11 +235,46 @@ func (p *parser) parseOrderedList() (result content.ContentNode, err error) {
 }
 
 func (p *parser) parseLeafBlock() (result content.ContentNode, err error) {
-	// switch p.current.kind {
+	switch p.current.kind {
+	case tokenKindPound:
+		return p.parseHeading()
+	default:
+		return p.parseParagraph(content.ContentFlagsNone)
+	}
+}
 
-	// }
-	// return content.ContentNode{}, errors.New("unsupported")
-	return p.parseParagraph(0)
+func (p *parser) parseHeading() (result content.ContentNode, err error) {
+	isHeading := false
+	flags := content.ContentFlagsNone
+	level := 1
+
+	_p := *p
+	for p.current.kind != tokenKindEOF {
+		next := p.peekToken()
+
+		if next.kind != tokenKindPound {
+			if next.kind == tokenKindWhitespace {
+				isHeading = true
+				flags |= content.ContentFlagHeading
+			} else {
+				*p = _p
+			}
+			break
+		}
+
+		level += 1
+	}
+
+	result, err = p.parseParagraph(flags)
+	if err != nil {
+		return content.ContentNode{}, err
+	}
+
+	if isHeading {
+		result.Level = level
+	}
+
+	return result, nil
 }
 
 func (p *parser) parseParagraph(
