@@ -123,7 +123,6 @@ func (t *MimeType) Scan(src any) error {
 	default:
 		return fmt.Errorf("%w: cannot scan %T", errInvalidMimeType, src)
 	}
-
 }
 
 func (t MimeType) Value() (driver.Value, error) {
